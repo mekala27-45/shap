@@ -99,6 +99,7 @@ class LinearExplainer(Explainer):
     M: int
     valid_inds: npt.NDArray[np.intp]
     avg_proj: npt.NDArray[np.floating[Any]]
+    input_proj: npt.NDArray[np.floating[Any]]
     mean_transformed: npt.NDArray[np.floating[Any]]
     x_transform: npt.NDArray[np.floating[Any]]
 
@@ -239,10 +240,13 @@ class LinearExplainer(Explainer):
             self.coef = self.coef[self.valid_inds]
 
             # group perfectly redundant variables together
-            self.avg_proj, sum_proj = duplicate_components(self.cov)
-            self.cov = np.matmul(np.matmul(self.avg_proj, self.cov), self.avg_proj.T)
-            self.mean = np.matmul(self.avg_proj, self.mean)
-            self.coef = np.matmul(sum_proj, self.coef)
+            # members of a group may differ by a positive scale factor, so each member is first
+            # expressed in the units of the first member of its group before the group is averaged
+            self.avg_proj, sum_proj, scale = duplicate_components(self.cov)
+            self.input_proj = self.avg_proj / scale
+            self.cov = np.matmul(np.matmul(self.input_proj, self.cov), self.input_proj.T)
+            self.mean = np.matmul(self.input_proj, self.mean)
+            self.coef = np.matmul(sum_proj * scale, self.coef)
 
             # if we still have some multi-collinearity present then we just add regularization...
             e, _ = np.linalg.eig(self.cov)
@@ -393,7 +397,8 @@ class LinearExplainer(Explainer):
                     "Only feature_perturbation = 'interventional' is supported for sparse data"
                 )
             phi = (
-                np.matmul(np.matmul(X[:, self.valid_inds], self.avg_proj.T), self.x_transform.T) - self.mean_transformed
+                np.matmul(np.matmul(X[:, self.valid_inds], self.input_proj.T), self.x_transform.T)
+                - self.mean_transformed
             )
             phi = np.matmul(phi, self.avg_proj)
 
@@ -466,7 +471,8 @@ class LinearExplainer(Explainer):
                     "Only feature_perturbation = 'interventional' is supported for sparse data"
                 )
             phi = (
-                np.matmul(np.matmul(X[:, self.valid_inds], self.avg_proj.T), self.x_transform.T) - self.mean_transformed
+                np.matmul(np.matmul(X[:, self.valid_inds], self.input_proj.T), self.x_transform.T)
+                - self.mean_transformed
             )
             phi = np.matmul(phi, self.avg_proj)
 
@@ -494,8 +500,15 @@ class LinearExplainer(Explainer):
 
 def duplicate_components(
     C: npt.NDArray[np.floating[Any]],
-) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
-    D = np.diag(1 / np.sqrt(np.diag(C)))
+) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
+    """Group the variables of the covariance matrix ``C`` that are perfectly positively correlated.
+
+    Returns the matrix that averages the members of each group with equal weight, the 0/1 group
+    membership matrix, and the standard deviation of each variable relative to the first member
+    of its group.
+    """
+    std = np.sqrt(np.diag(C))
+    D = np.diag(1 / std)
     C = np.matmul(np.matmul(D, C), D)
     components = -np.ones(C.shape[0], dtype=int)
     count = -1
@@ -512,4 +525,6 @@ def duplicate_components(
     proj[0, 0] = 1
     for i in range(1, C.shape[0]):
         proj[components[i], i] = 1
-    return (proj.T / proj.sum(1)).T, proj
+    first_member = proj.argmax(1)
+    scale = std / std[first_member[components]]
+    return (proj.T / proj.sum(1)).T, proj, scale

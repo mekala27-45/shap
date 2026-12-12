@@ -131,6 +131,22 @@ def test_perfect_colinear():
     assert np.abs(shap_values.sum(1) - model.predict(X) + model.predict(X).mean()).sum() < 1e-7
 
 
+def test_perfect_colinear_scaled_copy():
+    # feature 1 is an exact scaled and shifted copy of feature 0 (x1 = 2 * x0 + 1)
+    mean = np.array([0.0, 1.0, 0.0])
+    cov = np.array([[1.0, 2.0, 0.0], [2.0, 4.0, 0.0], [0.0, 0.0, 1.0]])
+    coef = np.array([1.0, 3.0, 2.0])
+    explainer = shap.LinearExplainer((coef, 0.0), maskers.Impute({"mean": mean, "cov": cov}))
+    X = np.array([[2.0, 5.0, -1.0]])
+
+    shap_values = explainer.shap_values(X)
+
+    # the pair adds 1 * 2 + 3 * (5 - 1) = 14 to the output and the two features share it equally
+    np.testing.assert_allclose(shap_values, np.array([[7.0, 7.0, -2.0]]), atol=1e-8)
+    np.testing.assert_allclose(shap_values.sum(1), X @ coef - explainer.expected_value, atol=1e-8)
+    np.testing.assert_allclose(explainer(X).values, shap_values, atol=1e-8)
+
+
 def test_shape_values_linear_many_features():
     Ridge = pytest.importorskip("sklearn.linear_model").Ridge
 
