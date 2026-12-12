@@ -38,8 +38,37 @@ class Random(Explainer):
         if not isinstance(model, Model):
             self.model = Model(model)
 
-        for arg in call_args:
-            self.__call__.__kwdefaults__[arg] = call_args[arg]  # type: ignore[index]
+        # if we have gotten default arguments for the call function we need to wrap ourselves in a new class that
+        # has a call function with those new default arguments, so that the shared Explainer.__call__ is not changed
+        if len(call_args) > 0:
+            # this signature should match the Explainer.__call__ signature
+            class Random(self.__class__):  # type: ignore[name-defined]
+                def __call__(
+                    self,
+                    *args: Any,
+                    max_evals: int | Literal["auto"] = "auto",
+                    main_effects: bool = False,
+                    error_bounds: bool = False,
+                    batch_size: int | Literal["auto"] = "auto",
+                    outputs: Any = None,
+                    silent: bool = False,
+                    **kwargs: Any,
+                ) -> Any:
+                    return super().__call__(
+                        *args,
+                        max_evals=max_evals,
+                        main_effects=main_effects,
+                        error_bounds=error_bounds,
+                        batch_size=batch_size,
+                        outputs=outputs,
+                        silent=silent,
+                        **kwargs,
+                    )
+
+            Random.__call__.__doc__ = self.__class__.__call__.__doc__
+            self.__class__ = Random
+            for k, v in call_args.items():
+                self.__call__.__kwdefaults__[k] = v  # type: ignore[index]
 
         self.constant: bool = constant
         self.constant_attributions: NDArray[np.floating[Any]] | None = None
