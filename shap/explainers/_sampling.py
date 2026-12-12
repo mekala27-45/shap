@@ -151,8 +151,9 @@ class SamplingExplainer(KernelExplainer):
                 )
 
             # optimally allocate samples according to the variance
-            if phi_var.sum() == 0:
-                phi_var += 1  # spread samples uniformally if we found no variability
+            # spread samples uniformly for any output where we found no variability (checked per
+            # output, so a constant output does not lead to a division by zero)
+            phi_var[:, phi_var.sum(0) == 0] = 1
             phi_var /= phi_var.sum(0)[np.newaxis, :]
             nsamples_each2 = (phi_var[self.varyingInds, :].mean(1) * round2_samples).astype(int)
             for i in range(len(nsamples_each2)):
