@@ -77,7 +77,14 @@ class Random(Explainer):
 
         # generate random feature attributions
         # we produce small values so our explanation errors are similar to a constant function
-        row_values: NDArray[np.floating[Any]] = np.random.randn(*((len(fm),) + outputs.shape[1:])) * 0.001
+        values_shape = (len(fm),) + outputs.shape[1:]
+        if self.constant:
+            # draw the attributions once and reuse them for every row with the same shape
+            if self.constant_attributions is None or self.constant_attributions.shape != values_shape:
+                self.constant_attributions = np.random.randn(*values_shape) * 0.001
+            row_values: NDArray[np.floating[Any]] = self.constant_attributions.copy()
+        else:
+            row_values = np.random.randn(*values_shape) * 0.001
 
         return {
             "values": row_values,
