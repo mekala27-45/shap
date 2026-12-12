@@ -237,3 +237,24 @@ def test_composite_masker_with_kwargs():
 
     # arg_counts should handle kwargs correctly
     assert len(composite.arg_counts) == 2
+
+
+def test_composite_masker_mask_shapes_uses_each_maskers_own_args():
+    """Each submasker must get its own args in mask_shapes, not the args of the first submasker."""
+    composite = shap.maskers.Composite(shap.maskers.Text(), shap.maskers.Text())
+
+    result = composite.mask_shapes("a b", "c d e f")
+
+    assert result == [(2,), (4,)]
+    assert sum(np.prod(s) for s in result) == composite.shape("a b", "c d e f")[1]
+
+
+def test_composite_masker_clustering_uses_each_maskers_own_args():
+    """The joint clustering must be built from the args that belong to each submasker."""
+    text_masker = shap.maskers.Text()
+    composite = shap.maskers.Composite(shap.maskers.Fixed(), text_masker)
+
+    text = "the cat sat on the mat"
+    clustering = composite.clustering(np.array([2.0]), text)
+
+    np.testing.assert_array_equal(clustering, shap.maskers.Text().clustering(text))
