@@ -87,3 +87,27 @@ def test_tabular_coalition_partition_match():
 
     assert np.allclose(binary_values.values, binary_winter_values.values)  # type: ignore[union-attr]
     return binary_values
+
+
+def test_coalition_uses_explainer_feature_names():
+    """Feature names given to the explainer are used when the masker has none."""
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(40, 4))
+
+    def f(x):
+        return x[:, 0] + 2 * x[:, 1] * x[:, 2] - x[:, 3]
+
+    names = ["a", "b", "c", "d"]
+    masker = shap.maskers.Partition(X)
+    explainer = shap.CoalitionExplainer(f, masker, feature_names=names, partition_tree={n: n for n in names})
+    winter_values = explainer(X[:5])
+
+    exact_values = shap.ExactExplainer(f, shap.maskers.Partition(X))(X[:5])
+    assert list(winter_values.feature_names) == names
+    assert np.allclose(winter_values.values, exact_values.values)
+
+    grouped = shap.CoalitionExplainer(
+        f, shap.maskers.Partition(X), feature_names=names, partition_tree={"G1": ["a", "b"], "G2": ["c", "d"]}
+    )
+    grouped_values = grouped(X[:5])
+    assert np.allclose(grouped_values.values.sum(1) + grouped_values.base_values, f(X[:5]))

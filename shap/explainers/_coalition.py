@@ -239,6 +239,16 @@ class CoalitionExplainer(Explainer):
             num_outputs = 1
             shap_values = np.zeros(M)
 
+        # names given to the explainer take priority, otherwise fall back to the masker's names
+        feature_names = self.feature_names
+        if feature_names is None:
+            feature_names = getattr(self.masker, "feature_names", None)
+        if feature_names is None:
+            raise ValueError(
+                "CoalitionExplainer needs feature names to match the `partition_tree` leaves. "
+                "Pass `feature_names` to the explainer or use a masker that has feature names."
+            )
+
         # Step 1: build the hierarchy
         self.root = Node("Root")
         _build_tree(self.partition_tree, self.root)  # generate partition tree specified
@@ -246,7 +256,7 @@ class CoalitionExplainer(Explainer):
             self.root
         )  # generate permutations of neighbours consistent with partition tree, and related weights
         self.masks, self.keys = _create_masks(
-            self.root, self.masker.feature_names
+            self.root, feature_names
         )  # turn the permutations into valid masks for inference
         self.masks_dict = dict(zip(self.keys, self.masks))
         self.mask_permutations = _create_combined_masks(
@@ -272,7 +282,7 @@ class CoalitionExplainer(Explainer):
             self.mask_permutations, self.unique_masks
         )
 
-        feature_name_to_index = {name: idx for idx, name in enumerate(self.masker.feature_names)}
+        feature_name_to_index = {name: idx for idx, name in enumerate(feature_names)}
 
         # Step 4: Implement Owen values weighting
         for last_key in last_key_to_off_indexes:
