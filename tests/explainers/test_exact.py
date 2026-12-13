@@ -209,3 +209,44 @@ def test_multi_output_with_non_varying_features():
     # Varying features (1 and 3) should have non-zero SHAP values
     assert np.any(np.abs(shap_values.values[0, 1, :]) > 1e-10)
     assert np.any(np.abs(shap_values.values[0, 3, :]) > 1e-10)
+
+
+def test_partition_masker_with_linearized_logit_link():
+    """A clustering masker with a non-identity link must not crash and must match brute force.
+
+    The partition branch did not pass the index of the background mask, so the default
+    linearize_link=True raised a TypeError while computing the link reweighting.
+    """
+    from scipy.special import expit, logit
+
+    from shap.utils._masked_model import link_reweighting
+
+    background = np.array([[0.0, 0.0], [1.0, 1.0], [0.5, 0.1]])
+    x = np.array([2.0, 3.0])
+
+    def model(data):
+        return expit(0.3 * data[:, 0] - 0.8 * data[:, 1] + 0.1 * data[:, 0] * data[:, 1])
+
+    # with two features the Owen values equal the Shapley values of the linearized value function
+    weights = link_reweighting(model(background), logit)
+
+    def value(subset):
+        masked = background.copy()
+        masked[:, subset] = x[subset]
+        return np.mean(weights * logit(model(masked)))
+
+    expected = 0.5 * np.array(
+        [
+            value([0]) - value([]) + value([0, 1]) - value([1]),
+            value([1]) - value([]) + value([0, 1]) - value([0]),
+        ]
+    )
+
+    masker = shap.maskers.Partition(background, clustering=np.array([[0, 1, 1, 2]]))
+    explanation = shap.explainers.ExactExplainer(model, masker, link=shap.links.logit)(x[None])
+
+    np.testing.assert_allclose(explanation.values[0], expected, atol=1e-10)
+    np.testing.assert_allclose(explanation.base_values, logit(model(background).mean()), atol=1e-10)
+    np.testing.assert_allclose(
+        explanation.base_values + explanation.values.sum(axis=1), logit(model(x[None])), atol=1e-10
+    )

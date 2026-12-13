@@ -212,8 +212,8 @@ class ExactExplainer(Explainer):
             # don't vary from the background)
             delta_indexes = self._partition_delta_indexes
 
-            # run the model
-            outputs = fm(delta_indexes, batch_size=batch_size)
+            # run the model (the first mask is always the all-off background mask)
+            outputs = fm(delta_indexes, zero_index=0, batch_size=batch_size)
 
             # loop over each output feature
             row_values = np.zeros((len(fm),) + outputs.shape[1:])
