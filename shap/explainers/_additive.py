@@ -76,11 +76,10 @@ class AdditiveExplainer(Explainer):
             masks[i, i - 1] = False
         outputs = fm(masks)
         self._zero_offset = outputs[0]
-        self._input_offsets = np.zeros(masker.shape[1])
-        for i in range(1, self.masker.shape[1] + 1):
-            self._input_offsets[i - 1] = outputs[i] - self._zero_offset
+        # one row of offsets per feature, keeping any model output dimensions
+        self._input_offsets = outputs[1:] - self._zero_offset
 
-        self._expected_value = self._input_offsets.sum() + self._zero_offset
+        self._expected_value = self._input_offsets.sum(0) + self._zero_offset
 
     def __call__(
         self,
