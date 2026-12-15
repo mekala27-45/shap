@@ -268,3 +268,24 @@ def test_explanation_slices_pandas_data():
     pd.testing.assert_series_equal(exp[:, 0].data, df["a"])
     pd.testing.assert_series_equal(exp[:, "b"].data, df["b"])
     assert exp[2, 1].data == 3
+
+
+def test_grouped_sum_keeps_display_data_aligned():
+    """Grouping features must keep each display_data column with its own feature."""
+    exp = shap.Explanation(
+        values=np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]),
+        data=np.array([[0.0, 1.0, 7.0], [1.0, 0.0, 9.0]]),
+        display_data=np.array([["no", "yes", "small"], ["yes", "no", "large"]], dtype=object),
+        feature_names=["a", "b", "c"],
+    )
+
+    grouped = exp.sum(axis=1, grouping={"a": "ab", "b": "ab"})
+    assert grouped.feature_names == ["ab", "c"]
+    np.testing.assert_allclose(grouped.values, [[3.0, 3.0], [9.0, 6.0]])
+    np.testing.assert_allclose(grouped.data, [[1.0, 7.0], [1.0, 9.0]])
+    assert grouped.display_data[:, 1].tolist() == ["small", "large"]
+    assert grouped.display_data[:, 0].tolist() == [1.0, 1.0]
+
+    grouped_row = exp[0].sum(grouping={"a": "ab", "b": "ab"})
+    assert grouped_row.feature_names == ["ab", "c"]
+    assert grouped_row.display_data.tolist() == [1.0, "small"]

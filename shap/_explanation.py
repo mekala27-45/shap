@@ -919,6 +919,12 @@ def group_features(shap_values: Explanation, feature_map: dict[str, str]) -> Exp
         else:
             sv_new.values[:, i] = shap_values.values[:, old_inds].sum(1)
             sv_new.data[:, i] = shap_values.data[:, old_inds].sum(1)
+        if sv_new.display_data is not None:
+            # keep the display values of a feature that is not merged, and show the summed data of a merged group
+            if len(old_inds) == 1:
+                sv_new.display_data[..., i] = shap_values.display_data[..., old_inds[0]]
+            else:
+                sv_new.display_data[..., i] = sv_new.data[..., i]
         sv_new.feature_names[i] = new_name
         i += 1
 
@@ -928,7 +934,7 @@ def group_features(shap_values: Explanation, feature_map: dict[str, str]) -> Exp
         data=sv_new.data[:i] if rank1 else sv_new.data[:, :i],
         display_data=None
         if sv_new.display_data is None
-        else (sv_new.display_data[:, :i] if rank1 else sv_new.display_data[:, :i]),
+        else (sv_new.display_data[:i] if rank1 else sv_new.display_data[:, :i]),
         instance_names=None,
         feature_names=None if sv_new.feature_names is None else sv_new.feature_names[:i],
         output_names=None,
