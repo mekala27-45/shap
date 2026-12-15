@@ -245,3 +245,16 @@ def test_cohorts_generation_with_one_feature():
     cohorts = exp.cohorts(3)
     assert isinstance(cohorts, shap.Cohorts)
     assert len(cohorts.cohorts) == 3
+
+
+def test_cohorts_generation_without_feature_names():
+    rs = np.random.RandomState(0)
+    data = rs.normal(size=(200, 3))
+    exp = shap.Explanation(values=data * [1.0, 2.0, 3.0], data=data)
+    assert exp.feature_names is None
+
+    cohorts = exp.cohorts(2)
+    assert len(cohorts.cohorts) == 2
+    for name in cohorts.cohorts:
+        assert name.startswith("Feature 2 ")
+    assert sum(len(cohort) for cohort in cohorts.cohorts.values()) == 200
