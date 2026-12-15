@@ -42,7 +42,7 @@ class Text(Masker):
         mask_token : string, int, or None
             The sub-string or integer token id used to mask out portions of a string. If None it will use the
             tokenizer's .mask_token attribute, if defined, or "..." if the tokenizer does not have a .mask_token
-            attribute.
+            attribute. An empty string removes masked tokens instead of replacing them.
 
         collapse_mask_token : True, False, or "auto"
             If True, when several consecutive tokens are masked only one mask token is used to replace the entire
@@ -89,7 +89,11 @@ class Text(Masker):
             self.mask_token = mask_token
 
         if self.mask_token_id is None:
-            self.mask_token_id = self.tokenizer(self.mask_token)["input_ids"][self.keep_prefix]
+            mask_token_ids = self.tokenizer(self.mask_token)["input_ids"]
+            mask_token_ids = mask_token_ids[self.keep_prefix : len(mask_token_ids) - self.keep_suffix]
+            # a mask token that tokenizes to nothing (such as "") has no id, so masked tokens are dropped
+            if len(mask_token_ids) > 0:
+                self.mask_token_id = mask_token_ids[0]
 
         if self.collapse_mask_token == "auto":
             self.collapse_mask_token = True

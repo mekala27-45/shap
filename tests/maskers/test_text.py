@@ -268,3 +268,46 @@ def test_serialization_text_masker_collapse_mask_token():
     new_masked_output = new_masker(test_input_mask, test_text)
 
     assert original_masked_output == new_masked_output
+
+
+class _BoundaryTokenizer:
+    """Wraps the SimpleTokenizer and adds [CLS] and [SEP] boundary tokens, like a BERT tokenizer."""
+
+    def __init__(self):
+        self.base = shap.maskers._text.SimpleTokenizer()
+
+    def __call__(self, s, return_offsets_mapping=True):
+        out = self.base(s, return_offsets_mapping=return_offsets_mapping)
+        out["input_ids"] = ["[CLS]"] + out["input_ids"] + ["[SEP]"]
+        if return_offsets_mapping:
+            out["offset_mapping"] = [(0, 0)] + out["offset_mapping"] + [(len(s), len(s))]
+        return out
+
+
+@pytest.mark.parametrize("tokenizer", [None, _BoundaryTokenizer()], ids=["simple", "boundary"])
+def test_empty_mask_token_drops_masked_tokens(tokenizer):
+    """An empty mask token removes masked tokens instead of replacing them."""
+    masker = shap.maskers.Text(tokenizer, mask_token="")
+    assert masker.mask_token_id is None
+
+    n_boundary = masker.keep_prefix + masker.keep_suffix
+    mask = np.array([True] * masker.keep_prefix + [True, False, True, False] + [True] * masker.keep_suffix)
+    assert masker.shape("I ate a Cannoli") == (1, 4 + n_boundary)
+    assert masker(mask, "I ate a Cannoli")[0][0] == "I a"
+
+    token_masker = shap.maskers.Text(tokenizer, mask_token="", output_type="token_ids")
+    token_ids = token_masker(mask, "I ate a Cannoli")[0][0]
+    assert list(token_ids) == ["[CLS]"] * masker.keep_prefix + ["I", "a"] + ["[SEP]"] * masker.keep_suffix
+
+
+def test_empty_mask_token_partition_explainer():
+    """The Partition explainer works with an empty mask token and stays additive."""
+    masker = shap.maskers.Text(mask_token="")
+
+    def f(x):
+        return np.array([len(s) for s in x], dtype=float)
+
+    explainer = shap.Explainer(f, masker)
+    shap_values = explainer(["I ate a Cannoli"])
+    assert shap_values.base_values[0] == 0
+    assert np.isclose(shap_values.values[0].sum() + shap_values.base_values[0], len("I ate a Cannoli"))
