@@ -39,12 +39,17 @@ def parse_prefix_suffix_for_tokenizer(tokenizer):
         if hasattr(tokenizer, "special_tokens_map") and hasattr(tokenizer, "decode"):
             st_map = tokenizer.special_tokens_map
             assert ("eos_token" in st_map) or ("bos_token" in st_map), "No eos token or bos token found in tokenizer!"
-            if ("eos_token" in st_map) and (tokenizer.decode(null_token) == st_map["eos_token"]):
+            is_eos = ("eos_token" in st_map) and (tokenizer.decode(null_token) == st_map["eos_token"])
+            is_bos = ("bos_token" in st_map) and (tokenizer.decode(null_token) == st_map["bos_token"])
+            if is_eos and is_bos:
+                # the bos and eos tokens are the same string (e.g. OPT), so check where the token is placed
+                is_eos = tokenizer("a")["input_ids"][-1] == null_token
+            if is_eos:
                 keep_prefix = 0
                 keep_suffix = 1
                 # prefix_strlen = 0
                 # suffix_strlen = len(tokenizer.decode(null_tokens[-keep_suffix:]))
-            elif ("bos_token" in st_map) and (tokenizer.decode(null_token) == st_map["bos_token"]):
+            elif is_bos:
                 keep_prefix = 1
                 keep_suffix = 0
                 # prefix_strlen = len(tokenizer.decode(null_tokens[:keep_prefix]))

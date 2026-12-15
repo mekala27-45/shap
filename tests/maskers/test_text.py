@@ -268,3 +268,49 @@ def test_serialization_text_masker_collapse_mask_token():
     new_masked_output = new_masker(test_input_mask, test_text)
 
     assert original_masked_output == new_masked_output
+
+
+class _SharedBosEosTokenizer:
+    """Whitespace tokenizer that adds one special token whose bos and eos strings are the same, like OPT."""
+
+    special_tokens_map = {"bos_token": "</s>", "eos_token": "</s>"}
+
+    def __init__(self, special_at_start):
+        self.special_at_start = special_at_start
+        self.vocab = {"</s>": 2}
+
+    def __call__(self, s, return_offsets_mapping=True):
+        ids, offsets, pos = [], [], 0
+        for w in s.split():
+            start = s.index(w, pos)
+            pos = start + len(w)
+            ids.append(self.vocab.setdefault(w, len(self.vocab) + 2))
+            offsets.append((start, pos))
+        if self.special_at_start:
+            ids, offsets = [2] + ids, [(0, 0)] + offsets
+        else:
+            ids, offsets = ids + [2], offsets + [(0, 0)]
+        out = {"input_ids": ids}
+        if return_offsets_mapping:
+            out["offset_mapping"] = offsets
+        return out
+
+    def decode(self, ids):
+        inv = {v: k for k, v in self.vocab.items()}
+        return " ".join(inv[i] for i in np.atleast_1d(ids))
+
+
+@pytest.mark.parametrize("special_at_start", [True, False])
+def test_keep_prefix_suffix_shared_bos_eos_token(special_at_start):
+    """A single special token whose bos and eos strings match must be kept on the side where it is added."""
+    masker = shap.maskers.Text(_SharedBosEosTokenizer(special_at_start))
+
+    if special_at_start:
+        assert (masker.keep_prefix, masker.keep_suffix) == (1, 0)
+    else:
+        assert (masker.keep_prefix, masker.keep_suffix) == (0, 1)
+
+    s = "hello big world"
+    n_tokens = masker.shape(s)[1]
+    assert masker(np.zeros(n_tokens, dtype=bool), s)[0][0] == "..."
+    assert masker(np.ones(n_tokens, dtype=bool), s)[0][0] == s
