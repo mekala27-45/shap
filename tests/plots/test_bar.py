@@ -110,3 +110,35 @@ def test_bar_raises_error_for_empty_explanation(explainer):
     shap_values = explainer(explainer.data)
     with pytest.raises(ValueError, match="The passed Explanation is empty"):
         shap.plots.bar(shap_values[0:0], show=False)
+
+
+# Partition tree that pairs features (0, 1), (2, 3) and (4, 5), then joins the pairs far above the cutoff.
+_PAIRED_CLUSTERING = np.array(
+    [
+        [0, 1, 0.1, 2],
+        [2, 3, 0.1, 2],
+        [4, 5, 0.1, 2],
+        [6, 7, 0.9, 4],
+        [8, 9, 0.95, 6],
+    ],
+    dtype=float,
+)
+
+
+@pytest.mark.parametrize("n_cohorts", [1, 2, 3])
+def test_bar_clustering_merge_with_cohorts(n_cohorts):
+    """Merging clustered features to fit max_display must give the same result for any number of cohorts."""
+    feature_names = [f"f{i}" for i in range(6)]
+    # scaled copies of one vector, so every cohort ranks and merges the features the same way
+    cohort_values = [(i + 1) * np.array([6.0, 1.0, 5.0, 2.0, 4.0, 3.0]) for i in range(n_cohorts)]
+    cohorts = {f"c{i}": shap.Explanation(values=v, feature_names=feature_names) for i, v in enumerate(cohort_values)}
+    fig = plt.figure()
+    ax = shap.plots.bar(cohorts, clustering=_PAIRED_CLUSTERING, max_display=2, show=False)
+
+    labels = [t.get_text() for t in ax.get_yticklabels()][:2]
+    assert labels == ["f0 + f1", "Sum of 4 other features"]
+    assert len(ax.containers) == n_cohorts
+    for container, v in zip(ax.containers, cohort_values):
+        widths = [patch.get_width() for patch in container]
+        np.testing.assert_allclose(widths, [v[0] + v[1], v[2:].sum()])
+    plt.close(fig)

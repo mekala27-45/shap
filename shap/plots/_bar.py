@@ -197,11 +197,10 @@ def bar(
             ):
                 # values, partition_tree, orig_inds = merge_nodes(values, partition_tree, orig_inds)
                 partition_tree, ind1, ind2 = merge_nodes(np.abs(values).mean(0), partition_tree)
-                for _ in range(len(values)):
-                    values[:, ind1] += values[:, ind2]
-                    values = np.delete(values, ind2, 1)
-                    orig_inds[ind1] += orig_inds[ind2]
-                    del orig_inds[ind2]
+                values[:, ind1] += values[:, ind2]
+                values = np.delete(values, ind2, 1)
+                orig_inds[ind1] += orig_inds[ind2]
+                del orig_inds[ind2]
             else:
                 break
         else:
