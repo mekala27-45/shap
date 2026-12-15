@@ -42,6 +42,20 @@ def test_hclust_errors_on_unknown_linkages():
         hclust(X, linkage="random-string", random_state=0)  # type: ignore
 
 
+@pytest.mark.parametrize("metric", ["correlation", "cosine", "euclidean"])
+def test_hclust_handles_all_nan_column(metric):
+    # a feature with no observed values should not break the distance matrix
+    rs = np.random.RandomState(0)
+    X = rs.randn(20, 4)
+    X[:, 2] = np.nan
+
+    clustered = hclust(X, metric=metric, random_state=0)
+    assert clustered.shape == (3, 4)
+    assert np.all(np.isfinite(clustered))
+    # the input data must not be modified
+    assert np.isnan(X[:, 2]).all()
+
+
 def test_partition_tree_shuffle_respects_tree_and_mask():
     partition_tree = np.array(
         [

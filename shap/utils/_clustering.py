@@ -231,7 +231,10 @@ def hclust(
             )
         bg_no_nan: npt.NDArray[Any] = X_arr.copy()
         for i in range(bg_no_nan.shape[1]):
-            np.nan_to_num(bg_no_nan[:, i], nan=np.nanmean(bg_no_nan[:, i]), copy=False)
+            # a column with no observed values has no mean, so fill it with zeros
+            col_nan = np.isnan(bg_no_nan[:, i])
+            fill_value = 0.0 if col_nan.all() else np.nanmean(bg_no_nan[:, i])
+            np.nan_to_num(bg_no_nan[:, i], nan=fill_value, copy=False)
         dist = scipy.spatial.distance.pdist(bg_no_nan.T + np.random.randn(*bg_no_nan.T.shape) * 1e-8, metric=metric)
 
     # build linkage
