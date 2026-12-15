@@ -268,3 +268,24 @@ def test_explanation_slices_pandas_data():
     pd.testing.assert_series_equal(exp[:, 0].data, df["a"])
     pd.testing.assert_series_equal(exp[:, "b"].data, df["b"])
     assert exp[2, 1].data == 3
+
+
+@pytest.mark.parametrize("fname", ["sum", "mean", "max", "min"])
+def test_reductions_keep_multioutput_base_values_aligned(fname):
+    """Multi-output base_values have no feature axis, so reductions must not apply the values axis to them."""
+    rng = np.random.default_rng(0)
+    base_values = rng.normal(size=(4, 2))
+    exp = shap.Explanation(values=rng.normal(size=(4, 3, 2)), base_values=base_values)
+    reduce = getattr(np, fname)
+
+    # reducing over features keeps one base value per instance and output
+    np.testing.assert_allclose(getattr(exp, fname)(1).base_values, base_values)
+    np.testing.assert_allclose(getattr(exp, fname)(-2).base_values, base_values)
+    # reducing over instances or outputs reduces the matching base_values axis
+    np.testing.assert_allclose(getattr(exp, fname)(0).base_values, reduce(base_values, axis=0))
+    np.testing.assert_allclose(getattr(exp, fname)(2).base_values, reduce(base_values, axis=1))
+
+    # the summed attributions plus the base values still give the model output
+    if fname == "sum":
+        total = exp.sum(1)
+        np.testing.assert_allclose(total.values + total.base_values, exp.values.sum(1) + base_values)

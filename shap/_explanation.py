@@ -678,7 +678,20 @@ class Explanation(metaclass=MetaExplanation):
                     new_self.data = getattr(np, fname)(np.array(self.data), **kwargs)
                 except Exception:
                     new_self.data = None
-            if new_self.base_values is not None and isinstance(axis, int) and len(self.base_values.shape) > axis:
+            if (
+                self.base_values is not None
+                and isinstance(axis, int)
+                and len(self.shape) == 3
+                and np.ndim(self.base_values) == 2
+            ):
+                # multi-output base_values are (n_samples, n_outputs) and have no feature axis,
+                # so a feature reduction keeps them and an output reduction acts on their last axis
+                base_axis = axis % 3
+                if base_axis == 1:
+                    new_self.base_values = self.base_values
+                else:
+                    new_self.base_values = getattr(np, fname)(self.base_values, axis=min(base_axis, 1))
+            elif new_self.base_values is not None and isinstance(axis, int) and len(self.base_values.shape) > axis:
                 new_self.base_values = getattr(np, fname)(self.base_values, **kwargs)
             elif isinstance(axis, int):
                 new_self.base_values = None
