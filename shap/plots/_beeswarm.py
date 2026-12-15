@@ -140,8 +140,6 @@ def beeswarm(
     # if out_names is None: # TODO: waiting for slicer support
     #     out_names = shap_exp.output_names
 
-    order = convert_ordering(order, values)
-
     # multi_class = False
     # if isinstance(values, list):
     #     multi_class = True
@@ -312,10 +310,11 @@ def beeswarm(
     orig_inds = [[i] for i in range(len(feature_names))]
     orig_values = values.copy()
     while True:
-        feature_order = convert_ordering(order, Explanation(np.abs(values)))
+        # the order is recomputed on each pass, since merging cluster nodes changes the columns of values
+        feature_order = convert_ordering(order, Explanation(values))
         if partition_tree is not None:
             # compute the leaf order if we were to show (and so have the ordering respect) the whole partition tree
-            clust_order = sort_inds(partition_tree, np.abs(values))
+            clust_order = sort_inds(partition_tree, np.abs(values).mean(0))
 
             # now relax the requirement to match the partition tree ordering for connections above cluster_threshold
             dist = scipy.spatial.distance.squareform(scipy.cluster.hierarchy.cophenet(partition_tree))
@@ -328,12 +327,16 @@ def beeswarm(
                 and dist[feature_order[max_display - 1], feature_order[max_display - 2]] <= cluster_threshold
             ):
                 # values, partition_tree, orig_inds = merge_nodes(values, partition_tree, orig_inds)
-                partition_tree, ind1, ind2 = merge_nodes(np.abs(values), partition_tree)
-                for _ in range(len(values)):
-                    values[:, ind1] += values[:, ind2]
-                    values = np.delete(values, ind2, 1)
-                    orig_inds[ind1] += orig_inds[ind2]
-                    del orig_inds[ind2]
+                partition_tree, ind1, ind2 = merge_nodes(np.abs(values).mean(0), partition_tree)
+                values[:, ind1] += values[:, ind2]
+                values = np.delete(values, ind2, 1)
+                orig_inds[ind1] += orig_inds[ind2]
+                del orig_inds[ind2]
+                # keep the feature data aligned with the merged columns of values
+                if features is not None:
+                    features = np.delete(features, ind2, 1)
+                if idx2cat is not None:
+                    del idx2cat[ind2]
             else:
                 break
         else:
