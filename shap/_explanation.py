@@ -1127,6 +1127,9 @@ def _auto_cohorts(shap_values: Explanation, max_cohorts: int) -> Cohorts:
     # group instances by their decision paths
     paths = m.decision_path(shap_values.data).toarray()
     path_names = []
+    feature_names = shap_values.feature_names
+    if feature_names is None:
+        feature_names = [f"Feature {i}" for i in range(shap_values.shape[1])]
 
     # mark each instance with a path name
     for i in range(shap_values.shape[0]):
@@ -1137,7 +1140,7 @@ def _auto_cohorts(shap_values: Explanation, max_cohorts: int) -> Cohorts:
                 threshold = m.tree_.threshold[j]
                 if feature >= 0:
                     val = shap_values.data[i, feature]
-                    name += str(shap_values.feature_names[feature])
+                    name += str(feature_names[feature])
                     if val < threshold:
                         name += " < "
                     else:

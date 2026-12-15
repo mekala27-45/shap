@@ -268,3 +268,16 @@ def test_explanation_slices_pandas_data():
     pd.testing.assert_series_equal(exp[:, 0].data, df["a"])
     pd.testing.assert_series_equal(exp[:, "b"].data, df["b"])
     assert exp[2, 1].data == 3
+
+
+def test_cohorts_generation_without_feature_names():
+    rs = np.random.RandomState(0)
+    data = rs.normal(size=(200, 3))
+    exp = shap.Explanation(values=data * [1.0, 2.0, 3.0], data=data)
+    assert exp.feature_names is None
+
+    cohorts = exp.cohorts(2)
+    assert len(cohorts.cohorts) == 2
+    for name in cohorts.cohorts:
+        assert name.startswith("Feature 2 ")
+    assert sum(len(cohort) for cohort in cohorts.cohorts.values()) == 200
