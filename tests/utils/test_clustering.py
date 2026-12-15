@@ -42,6 +42,16 @@ def test_hclust_errors_on_unknown_linkages():
         hclust(X, linkage="random-string", random_state=0)  # type: ignore
 
 
+@pytest.mark.parametrize("metric", ["correlation", "cosine", "euclidean"])
+def test_hclust_single_sample(metric):
+    # correlation distance is 0/0 for a single sample, which used to make scipy's linkage raise
+    X = np.array([[1.0, 2.0, 3.0, 4.0]])
+
+    clustered = hclust(X, metric=metric, random_state=0)
+    assert clustered.shape == (3, 4)
+    assert np.all(np.isfinite(clustered))
+
+
 def test_partition_tree_shuffle_respects_tree_and_mask():
     partition_tree = np.array(
         [

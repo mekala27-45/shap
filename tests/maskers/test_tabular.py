@@ -280,3 +280,18 @@ def test_subsampling_warning_when_data_exceeds_max_samples(caplog):
     assert len(caplog.records) == 1
     assert "200" in caplog.records[0].message
     assert "max_samples=50" in caplog.records[0].message
+
+
+def test_partition_masker_with_single_background_sample():
+    """Test Partition masker and explainer with a one-row background dataset."""
+    rs = np.random.RandomState(0)
+    X = rs.randn(5, 4)
+    background = X.mean(0, keepdims=True)
+    weights = np.array([1.0, 2.0, -1.0, 0.5])
+
+    masker = shap.maskers.Partition(background)
+    assert masker.clustering.shape == (3, 4)
+    assert np.all(np.isfinite(masker.clustering))
+
+    shap_values = shap.PartitionExplainer(lambda x: x @ weights, masker)(X)
+    np.testing.assert_allclose(shap_values.values, (X - background) * weights, atol=1e-8)

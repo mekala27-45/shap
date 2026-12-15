@@ -234,6 +234,12 @@ def hclust(
             np.nan_to_num(bg_no_nan[:, i], nan=np.nanmean(bg_no_nan[:, i]), copy=False)
         dist = scipy.spatial.distance.pdist(bg_no_nan.T + np.random.randn(*bg_no_nan.T.shape) * 1e-8, metric=metric)
 
+        # some metrics (e.g. correlation) are undefined for a single sample and give NaN,
+        # so treat those pairs as no closer than the most distant pair we could measure
+        finite = np.isfinite(dist)
+        if not finite.all():
+            dist = np.where(finite, dist, dist[finite].max() if finite.any() else 1.0)
+
     # build linkage
     if linkage == "single":
         return scipy.cluster.hierarchy.single(dist)
