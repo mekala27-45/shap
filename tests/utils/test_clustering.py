@@ -42,6 +42,16 @@ def test_hclust_errors_on_unknown_linkages():
         hclust(X, linkage="random-string", random_state=0)  # type: ignore
 
 
+@pytest.mark.parametrize("linkage", ["single", "complete", "average"])
+@pytest.mark.parametrize("metric", ["auto", "correlation", "euclidean"])
+def test_hclust_single_feature(linkage, metric):
+    # a single feature has nothing to cluster, so the linkage matrix is empty
+    X = np.random.RandomState(0).randn(10, 1)
+    clustered = hclust(X, linkage=linkage, metric=metric, random_state=0)
+    assert isinstance(clustered, np.ndarray)
+    assert clustered.shape == (0, 4)
+
+
 def test_partition_tree_shuffle_respects_tree_and_mask():
     partition_tree = np.array(
         [

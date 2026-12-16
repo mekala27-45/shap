@@ -202,6 +202,10 @@ def hclust(
     if linkage not in known_linkages:
         raise ValueError(f"Unknown linkage type: {linkage}")
 
+    # a single feature has nothing to merge, so its linkage matrix has no rows
+    if X_arr.shape[1] < 2:
+        return np.zeros((0, 4))
+
     if metric == "auto":
         if y is not None:
             metric = "xgboost_distances_r2"
