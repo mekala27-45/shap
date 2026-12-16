@@ -1,8 +1,10 @@
 import re
+from unittest import mock
 
 import numpy as np
 
 import shap
+from shap.plots import _text
 
 
 def test_text_plot_rgba_css_uses_plain_floats():
@@ -51,3 +53,37 @@ def test_single_text_to_text():
         hierarchical_values=[test_hierarchical_values],
     )
     shap.plots.text(shap_values_test)
+
+
+def _multi_row_text_explanation():
+    return shap.Explanation(
+        values=np.array([[0.5, -0.25, 0.1], [0.2, 0.3, -0.4]]),
+        base_values=np.array([0.0, 0.1]),
+        data=np.array([["a ", "b ", "c"], ["d ", "e ", "f"]], dtype=object),
+    )
+
+
+def _row_bounds(exp, **kwargs):
+    """Return the xmin, xmax and cmax that the text plot passes on for each row."""
+    with mock.patch.object(_text, "text", wraps=_text.text) as spy:
+        _text.text(exp, display=False, **kwargs)
+    # the first call is the outer call, the rest are one call per row
+    return [(c.kwargs["xmin"], c.kwargs["xmax"], c.kwargs["cmax"]) for c in spy.call_args_list[1:]]
+
+
+def test_text_multi_row_respects_given_bounds():
+    """User given xmin, xmax and cmax must reach every row of a multi row text plot."""
+    bounds = _row_bounds(_multi_row_text_explanation(), xmin=-5.0, xmax=5.0, cmax=10.0)
+    assert bounds == [(-5.0, 5.0, 10.0), (-5.0, 5.0, 10.0)]
+
+
+def test_text_multi_row_fills_only_missing_bounds():
+    """Bounds that are not given are still computed and shared across the rows."""
+    exp = _multi_row_text_explanation()
+    computed = _row_bounds(exp)
+    assert len(computed) == 2
+    assert computed[0] == computed[1]
+    xmin, xmax, _ = computed[0]
+
+    bounds = _row_bounds(exp, cmax=10.0)
+    assert bounds == [(xmin, xmax, 10.0), (xmin, xmax, 10.0)]

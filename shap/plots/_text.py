@@ -99,25 +99,30 @@ def text(
 
     # loop when we get multi-row inputs
     if len(shap_values.shape) == 2 and (shap_values.output_names is None or isinstance(shap_values.output_names, str)):
-        xmin = 0
-        xmax = 0
-        cmax = 0
+        xmin_computed = None
+        xmax_computed = None
+        cmax_computed = None
 
-        for i, v in enumerate(shap_values):
+        for v in shap_values:
             values, clustering = unpack_shap_explanation_contents(v)
             tokens, values, group_sizes = process_shap_values(v.data, values, grouping_threshold, separator, clustering)
 
-            if i == 0:
-                xmin, xmax, cmax = values_min_max(values, v.base_values)
-                continue
-
             xmin_i, xmax_i, cmax_i = values_min_max(values, v.base_values)
-            if xmin_i < xmin:
-                xmin = xmin_i
-            if xmax_i > xmax:
-                xmax = xmax_i
-            if cmax_i > cmax:
-                cmax = cmax_i
+            if xmin_computed is None or xmin_i < xmin_computed:
+                xmin_computed = xmin_i
+            if xmax_computed is None or xmax_i > xmax_computed:
+                xmax_computed = xmax_i
+            if cmax_computed is None or cmax_i > cmax_computed:
+                cmax_computed = cmax_i
+
+        # only fill in the bounds the caller did not set
+        if xmin is None:
+            xmin = xmin_computed
+        if xmax is None:
+            xmax = xmax_computed
+        if cmax is None:
+            cmax = cmax_computed
+
         out = ""
         for i, v in enumerate(shap_values):
             out += f"""
