@@ -61,6 +61,55 @@ def test_multi_output_parity_with_invariant_feature():
     np.testing.assert_array_equal(exact.values, expected)
 
 
+def _three_output_model(data):
+    return np.column_stack((data[:, 0], 2 * data[:, 1], -data[:, 2]))
+
+
+def test_outputs_list_selects_outputs():
+    rs = np.random.RandomState(0)
+    background = rs.randn(10, 3)
+    rows = rs.randn(4, 3)
+    explainer = shap.PermutationExplainer(_three_output_model, background, seed=0)
+
+    full = explainer(rows, error_bounds=True)
+    selected = explainer(rows, outputs=[0, 2], error_bounds=True)
+
+    assert selected.values.shape == (4, 3, 2)
+    np.testing.assert_allclose(selected.values, full.values[..., [0, 2]])
+    np.testing.assert_allclose(selected.base_values, full.base_values[:, [0, 2]])
+    np.testing.assert_allclose(selected.error_std, full.error_std[..., [0, 2]])
+
+
+def test_outputs_single_output_keeps_output_axis():
+    rs = np.random.RandomState(0)
+    background = rs.randn(10, 3)
+    rows = rs.randn(4, 3)
+    explainer = shap.PermutationExplainer(_three_output_model, background, seed=0)
+
+    full = explainer(rows)
+    selected = explainer(rows, outputs=[1])
+
+    assert selected.values.shape == (4, 3, 1)
+    assert selected.base_values.shape == (4, 1)
+    np.testing.assert_allclose(selected.values, full.values[..., [1]])
+
+
+def test_outputs_opchain_selects_top_output_per_row():
+    rs = np.random.RandomState(0)
+    background = rs.randn(10, 3)
+    rows = rs.randn(4, 3)
+    explainer = shap.PermutationExplainer(_three_output_model, background, seed=0)
+
+    full = explainer(rows)
+    selected = explainer(rows, outputs=shap.Explanation.argsort.flip[:1])
+
+    top = np.argmax(_three_output_model(rows), axis=1)
+    assert selected.values.shape == (4, 3, 1)
+    for i, j in enumerate(top):
+        np.testing.assert_allclose(selected.values[i, :, 0], full.values[i, :, j])
+        np.testing.assert_allclose(selected.base_values[i, 0], full.base_values[i, j])
+
+
 # TODO: add baseline comparison once PermutationExplainer supports passing a numpy.random.Generator
 # for reproducible results (currently uses global np.random state)
 def test_tabular_single_output_auto_masker():

@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 import numpy as np
 
 from .. import links
+from .._explanation import Explanation
 from ..models import Model
-from ..utils import MaskedModel, partition_tree_shuffle
+from ..utils import MaskedModel, OpChain, partition_tree_shuffle
 from ._explainer import Explainer
-
-if TYPE_CHECKING:
-    from .._explanation import Explanation
 
 
 class PermutationExplainer(Explainer):
@@ -187,10 +185,10 @@ class PermutationExplainer(Explainer):
                 masks[ninds + 1 :] = inds
 
                 # evaluate the masked model
-                outputs = fm(masks, zero_index=0, batch_size=batch_size)
+                model_outputs = fm(masks, zero_index=0, batch_size=batch_size)
 
                 if row_values is None:
-                    row_values = np.zeros((len(fm),) + outputs.shape[1:])
+                    row_values = np.zeros((len(fm),) + model_outputs.shape[1:])
 
                     if error_bounds:
                         row_values_history = np.zeros(
@@ -198,12 +196,12 @@ class PermutationExplainer(Explainer):
                                 2 * npermutations,
                                 len(fm),
                             )
-                            + outputs.shape[1:]
+                            + model_outputs.shape[1:]
                         )
 
                 # update our SHAP value estimates
-                forward = outputs[1 : ninds + 1] - outputs[:ninds]
-                backward = outputs[ninds:-1] - outputs[ninds + 1 :]
+                forward = model_outputs[1 : ninds + 1] - model_outputs[:ninds]
+                backward = model_outputs[ninds:-1] - model_outputs[ninds + 1 :]
                 row_values[inds] += forward
                 row_values[inds] += backward
                 if error_bounds:
@@ -216,32 +214,55 @@ class PermutationExplainer(Explainer):
                     f"max_evals={max_evals} is too low for the Permutation explainer, it must be at least 2 * num_features + 1 = {2 * len(inds) + 1}!"
                 )
 
-            expected_value = outputs[0]
+            expected_value = model_outputs[0]
+            # the forward pass ends with every varying feature switched on, which is the model output
+            full_output = model_outputs[ninds]
 
             # compute the main effects if we need to
             if main_effects:
                 main_effect_values = fm.main_effects(inds, batch_size=batch_size)
         else:
             masks = np.zeros(1, dtype=int)
-            outputs = fm(masks, zero_index=0, batch_size=1)
-            expected_value = outputs[0]
-            row_values = np.zeros((len(fm),) + outputs.shape[1:])
+            model_outputs = fm(masks, zero_index=0, batch_size=1)
+            expected_value = model_outputs[0]
+            full_output = model_outputs[0]
+            row_values = np.zeros((len(fm),) + model_outputs.shape[1:])
             if error_bounds:
                 row_values_history = np.zeros(
                     (
                         2 * npermutations,
                         len(fm),
                     )
-                    + outputs.shape[1:]
+                    + model_outputs.shape[1:]
                 )
 
+        row_values = row_values / (2 * npermutations)  # type: ignore[operator]
+        error_std = None if row_values_history is None else row_values_history.std(0)
+
+        # only keep the requested outputs of a multi-output model
+        mask_shapes = fm.mask_shapes
+        if outputs is not None and len(np.shape(expected_value)) > 0:
+            if isinstance(outputs, OpChain):
+                outputs = outputs.apply(Explanation(full_output)).values
+            row_values = row_values[..., outputs]
+            expected_value = expected_value[outputs]
+            if error_std is not None:
+                error_std = error_std[..., outputs]
+            if main_effect_values is not None:
+                main_effect_values = main_effect_values[..., outputs]
+            # keep the output axis even when a single output is selected
+            mask_shapes = [shape + row_values.shape[1:] for shape in fm.mask_shapes]
+        else:
+            outputs = None
+
         return {
-            "values": row_values / (2 * npermutations),  # type: ignore[operator]
+            "values": row_values,
             "expected_values": expected_value,
-            "mask_shapes": fm.mask_shapes,
+            "mask_shapes": mask_shapes,
             "main_effects": main_effect_values,
             "clustering": row_clustering,
-            "error_std": None if row_values_history is None else row_values_history.std(0),
+            "error_std": error_std,
+            "output_indices": outputs,
             "output_names": self.model.output_names if hasattr(self.model, "output_names") else None,
         }
 
