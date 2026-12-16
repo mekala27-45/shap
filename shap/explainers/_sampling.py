@@ -73,7 +73,14 @@ class SamplingExplainer(KernelExplainer):
         v = self.shap_values(X, nsamples=nsamples)
         if isinstance(v, list):
             v = np.stack(v, axis=-1)  # put outputs at the end
-        e = Explanation(v, self.expected_value, X, feature_names=feature_names)
+
+        # the explanation object expects an expected value for each row
+        if hasattr(self.expected_value, "__len__"):
+            ev_tiled = np.tile(self.expected_value, (v.shape[0], 1))
+        else:
+            ev_tiled = np.tile(self.expected_value, v.shape[0])
+
+        e = Explanation(v, ev_tiled, X, feature_names=feature_names)
         return e
 
     def explain(
