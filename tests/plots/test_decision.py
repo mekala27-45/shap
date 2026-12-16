@@ -22,6 +22,46 @@ def test_random_decision(random_seed):
     shap.decision_plot(0, rs.standard_normal(size=(20, 5)), rs.standard_normal(size=(20, 5)), show=False)
 
 
+def _decision_plot_lines(shap_values, feature_display_range):
+    fig = plt.figure()
+    shap.decision_plot(
+        0.5,
+        shap_values,
+        feature_names=["a", "b", "c", "d"],
+        feature_order="none",
+        feature_display_range=feature_display_range,
+        color_bar=False,
+        show=False,
+    )
+    ax = fig.gca()
+    labels = [t.get_text() for t in ax.get_yticklabels()]
+    lines = [line.get_xdata() for line in ax.get_lines() if len(line.get_xdata()) > 2]
+    plt.close(fig)
+    return labels, lines
+
+
+@pytest.mark.parametrize(
+    ("display_range", "equivalent_slice", "expected_labels"),
+    [
+        (range(3, -1, -1), slice(None, None, -1), ["a", "b", "c", "d"]),
+        (range(2, 0, -1), slice(2, 0, -1), ["b", "c"]),
+        (range(0, 4), slice(0, 4), ["a", "b", "c", "d"]),
+        (range(-100, 2), slice(0, 2), ["a", "b"]),
+    ],
+)
+def test_decision_plot_feature_display_range_as_range(display_range, equivalent_slice, expected_labels):
+    """A range for feature_display_range is supported and matches the equivalent slice."""
+    shap_values = np.array([[0.1, -0.2, 0.3, 0.4], [-0.3, 0.2, 0.1, -0.1]])
+    range_labels, range_lines = _decision_plot_lines(shap_values, display_range)
+    slice_labels, slice_lines = _decision_plot_lines(shap_values, equivalent_slice)
+
+    assert range_labels == expected_labels
+    assert range_labels == slice_labels
+    assert len(range_lines) == len(slice_lines) == 2
+    for r, s in zip(range_lines, slice_lines):
+        np.testing.assert_allclose(r, s)
+
+
 @pytest.mark.mpl_image_compare
 def test_decision_plot(values_features):
     fig = plt.figure()
