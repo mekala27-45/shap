@@ -195,7 +195,7 @@ def partial_dependence(
                 markerfmt="o",
                 basefmt=" ",
             )
-            stemlines.set_edgecolors([red_rgb if v > 0 else blue_rgb for v in vals])
+            stemlines.set_edgecolors([red_rgb if v > 0 else blue_rgb for v in shap_values.values[:, ind]])
             plt.setp(stemlines, "zorder", -1)
             plt.setp(stemlines, "linewidth", 2)
             plt.setp(markerline, "color", "black")
