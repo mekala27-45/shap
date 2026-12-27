@@ -181,6 +181,12 @@ class Tabular(Masker):
         # Masking a feature changes the model input unless the values are exactly equal. A tolerance
         # such as np.isclose's would hide real differences, e.g. between two Unix timestamps an hour
         # apart (relative tolerance) or between any two values on a 1e-9 scale (absolute tolerance).
+        # NumPy promotes mixed integer and floating inputs to a common float. With
+        # 64-bit integers that can erase a difference of one above 2**53.
+        if (x.dtype.kind in "iu" and x.dtype.itemsize == 8 and self.data.dtype.kind == "f") or (
+            self.data.dtype.kind in "iu" and self.data.dtype.itemsize == 8 and x.dtype.kind == "f"
+        ):
+            return x.astype(object) == self.data.astype(object)
         return x == self.data
 
     def save(self, out_file):

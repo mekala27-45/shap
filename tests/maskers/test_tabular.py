@@ -285,3 +285,18 @@ def test_subsampling_warning_when_data_exceeds_max_samples(caplog):
     assert len(caplog.records) == 1
     assert "200" in caplog.records[0].message
     assert "max_samples=50" in caplog.records[0].message
+
+
+def test_invariants_preserve_large_integers_against_floating_values():
+    boundary = 2**53
+    floats = np.array([[float(boundary), float(boundary)], [0.0, np.nan]])
+    for dtype in (np.int64, np.uint64):
+        integers = np.array([[boundary + 1, boundary], [0, 0]], dtype=dtype)
+        np.testing.assert_array_equal(
+            shap.maskers.Independent(floats).invariants(integers[0]),
+            [[False, True], [False, False]],
+        )
+        np.testing.assert_array_equal(
+            shap.maskers.Independent(integers).invariants(floats[0]),
+            [[False, True], [False, False]],
+        )
